@@ -50,10 +50,10 @@ function allowed(profile){return profile&&profile.enabled!==false&&(profile.role
 async function portalManager(request,env){
   const token=(request.headers.get('Authorization')||'').replace(/^Bearer /,'');if(!token)throw Error('請先登入入口帳號');
   const project=env.PORTAL_FIREBASE_PROJECT_ID;if(project!=='must-resource-center-portal')throw Error('入口專案設定不符');
-  const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=AIzaSyBCaAVWxKmIUHbm-X0Dk4pAcnCyoMHPm7o',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:token})});const account=(await r.json()).users?.[0];if(!r.ok||!account?.emailVerified||account.disabled)throw Error('入口登入已失效，請重新登入');
+  const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=AIzaSyBCaAVWxKmIUHbm-X0Dk4pAcnCyoMHPm7o',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:token})});const account=(await r.json()).users?.[0];if(!r.ok||!account?.email||account.disabled)throw Error('入口登入已失效，請重新登入');
   const email=account.email.toLowerCase(),base=`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/`;
   const read=async mail=>decodeFields((await rest(base+'portalUsers/'+encodeURIComponent(mail),token)).fields);
-  const profile=await read(email);if(!allowed(profile))throw Error('請在入口開通資教物資管理權限');
+  const profile=await read(email);if(!allowed(profile))throw Error('請在入口開通資教物資管理權限');if(!account.emailVerified){let claims;try{claims=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))))}catch{throw Error('入口登入已失效，請重新登入')}if(profile.role!=='assistant'||claims.sub!==account.localId||claims.aud!==project||!(['password'].includes(claims.firebase?.sign_in_provider)||claims.firebase?.sign_in_provider==='custom'&&claims.helperBridge===1&&claims.helperProject===project))throw Error('入口登入已失效，請重新登入')}
   let ownerEmail=email;if(profile.role==='assistant'){ownerEmail=String(profile.ownerEmail||'').toLowerCase();if(!ownerEmail||!allowed(await read(ownerEmail)))throw Error('所屬老師尚未開通物資管理權限')}
   return {...profile,displayName:profile.displayName||account.displayName||'',email,ownerEmail};
 }
@@ -117,6 +117,7 @@ export default {async fetch(request,env){
 function maxAssetNumber(ids){return Math.max(0,...ids.filter(x=>/^\d{1,5}$/.test(x)).map(Number))}
 function nextAssetNumber(last,ids,required=true){const used=new Set(ids.map(x=>/^\d{1,5}$/.test(x)?String(Number(x)).padStart(5,'0'):x));let n=last+1;while(n<=99999&&used.has(String(n).padStart(5,'0')))n++;if(n>99999){if(required)throw Error('資產編號已達 99999');return null}return String(n).padStart(5,'0')}
 export {handler,nextAssetNumber,createCatalogCache,ensureCatalog,readCatalog,catalogBucket};
+
 
 
 
